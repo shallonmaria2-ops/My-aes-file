@@ -1,0 +1,96 @@
+import base64
+import hashlib
+import tkinter as tk
+from tkinter import messagebox
+from Crypto.Cipher import AES
+
+saved_nonce = None
+saved_tag = None
+
+
+def make_key(password):
+    # Turns ANY password into a valid 256-bit AES key automatically
+    return hashlib.sha256(password.encode("utf-8")).digest()
+
+
+def encrypt_message():
+    global saved_nonce, saved_tag
+
+    message = message_entry.get("1.0", tk.END).strip()
+    password = key_entry.get().strip()
+
+    if not message or not password:
+        messagebox.showerror("Error", "Please enter both a message and a secret key.")
+        return
+
+    # 1. Turn the user's password into an AES key
+    key = make_key(password)
+
+    # 2. Encrypt the message using AES
+    cipher = AES.new(key, AES.MODE_EAX)
+    saved_nonce = cipher.nonce
+    ciphertext, saved_tag = cipher.encrypt_and_digest(message.encode("utf-8"))
+
+    # 3. Convert encrypted bytes to readable text and display it
+    readable_cipher = base64.b64encode(ciphertext).decode("utf-8")
+    encrypted_box.delete("1.0", tk.END)
+    encrypted_box.insert(tk.END, readable_cipher)
+
+
+def decrypt_message():
+    readable_cipher = encrypted_box.get("1.0", tk.END).strip()
+    password = key_entry.get().strip()
+
+    if not readable_cipher or not password:
+        messagebox.showerror("Error", "Please enter the ciphertext and secret key.")
+        return
+
+    # 1. Turn the user's password into the same AES key
+    key = make_key(password)
+
+    try:
+        # 2. Convert readable text back to encrypted bytes
+        ciphertext = base64.b64decode(readable_cipher)
+
+        # 3. Decrypt and verify the message
+        cipher = AES.new(key, AES.MODE_EAX, nonce=saved_nonce)
+        original_bytes = cipher.decrypt_and_verify(ciphertext, saved_tag)
+
+        # 4. Show the original message
+        decrypted_box.delete("1.0", tk.END)
+        decrypted_box.insert(tk.END, original_bytes.decode("utf-8"))
+
+    except Exception:
+        messagebox.showerror("Error", "Wrong secret key or invalid ciphertext!")
+
+
+# --- GUI Window Setup ---
+window = tk.Tk()
+window.title("AES Encryption & Decryption")
+window.geometry("450x480")
+
+tk.Label(window, text="Enter Message:").pack(pady=(10, 0))
+message_entry = tk.Text(window, height=4, width=45)
+message_entry.pack()
+
+tk.Label(window, text="Enter Secret Key:").pack(pady=(10, 0))
+key_entry = tk.Entry(window, width=45)
+key_entry.pack()
+
+tk.Button(
+    window, text="Encrypt", command=encrypt_message, bg="green", fg="white"
+).pack(pady=10)
+
+tk.Label(window, text="Encrypted Message:").pack()
+encrypted_box = tk.Text(window, height=4, width=45)
+encrypted_box.pack()
+
+tk.Button(
+    window, text="Decrypt", command=decrypt_message, bg="blue", fg="white"
+).pack(pady=10)
+
+tk.Label(window, text="Decrypted Original Message:").pack()
+decrypted_box = tk.Text(window, height=4, width=45)
+decrypted_box.pack()
+
+window.mainloop()
